@@ -35,19 +35,44 @@ const starsHTML = (n, max = 3) => '<span class="stars" aria-label="' + n + ' ét
 const norm = s => s.toLowerCase().replace(/[’']/g, "'").replace(/[^a-z' ]/g, " ").replace(/\s+/g, " ").trim();
 const toTop = () => window.scrollTo(0, 0);
 
-const canSpeak = () => "speechSynthesis" in window;
-function speak(text) {
+/* ---------- Voix : fichiers audio enregistrés (audio.js), voix du téléphone en secours ---------- */
+const hasTTS = () => "speechSynthesis" in window;
+const canSpeak = () => typeof AUDIO !== "undefined" || hasTTS();
+const audioKey = s => String(s).replace(/[“”"]/g, "").replace(/\s+/g, " ").trim();
+const audioSrc = s => typeof AUDIO !== "undefined" && AUDIO[audioKey(s)] ? "audio/" + AUDIO[audioKey(s)] + ".mp3" : null;
+const player = new Audio();
+let playToken = 0;
+function stopVoice() {
+  playToken++;
+  try { player.pause(); } catch (e) {}
+  try { if (hasTTS()) speechSynthesis.cancel(); } catch (e) {}
+}
+function ttsSay(text, onEnd) {
   try {
-    if (!canSpeak()) return false;
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "en-GB"; u.rate = .85;
+    if (!hasTTS()) { onEnd && onEnd(); return false; }
+    const u = new SpeechSynthesisUtterance(audioKey(text));
+    u.lang = "en-GB"; u.rate = .8;
     const v = speechSynthesis.getVoices().find(v => /^en(-|_)/i.test(v.lang));
     if (v) u.voice = v;
+    if (onEnd) u.onend = onEnd;
     speechSynthesis.speak(u);
     return true;
-  } catch (e) { return false; }
+  } catch (e) { onEnd && onEnd(); return false; }
 }
+/* Lit un texte ; onEnd est appelé à la fin (utile pour enchaîner les phrases). */
+function voiceSay(text, onEnd) {
+  stopVoice();
+  const t = playToken, src = audioSrc(text);
+  const done = () => { if (t === playToken && onEnd) onEnd(); };
+  if (!src) return ttsSay(text, done);
+  player.onended = done;
+  player.onerror = () => { if (t === playToken) ttsSay(text, done); };
+  player.src = src;
+  const p = player.play();
+  if (p && p.catch) p.catch(err => { if (t === playToken && err && err.name !== "AbortError") ttsSay(text, done); });
+  return true;
+}
+function speak(text) { return voiceSay(text); }
 function bindSay() { $app.querySelectorAll("[data-say]").forEach(b => b.onclick = () => speak(b.dataset.say)); }
 const plain = s => s.replace(/[“”"]/g, "");
 
@@ -58,7 +83,7 @@ let rec = null;
 function listenOnce(onText, onError, onEnd) {
   try {
     if (rec) { try { rec.abort(); } catch (e) {} }
-    speechSynthesis && speechSynthesis.cancel && speechSynthesis.cancel();
+    stopVoice();
     rec = new SR();
     rec.lang = "en-US"; rec.interimResults = false; rec.maxAlternatives = 3;
     let got = false;
@@ -238,17 +263,16 @@ function unit(id) {
   toTop();
 }
 function readAll(lines) {
-  try {
-    speechSynthesis.cancel();
-    lines.forEach((l, i) => {
-      const u = new SpeechSynthesisUtterance(plain(l[0]));
-      u.lang = "en-GB"; u.rate = .85;
-      const v = speechSynthesis.getVoices().find(v => /^en(-|_)/i.test(v.lang)); if (v) u.voice = v;
-      u.onstart = () => { document.querySelectorAll(".line").forEach(x => x.classList.remove("now")); const el = document.getElementById("line" + i); if (el) { el.classList.add("now"); el.scrollIntoView({ block: "center", behavior: "smooth" }); } };
-      u.onend = () => { if (i === lines.length - 1) document.querySelectorAll(".line").forEach(x => x.classList.remove("now")); };
-      speechSynthesis.speak(u);
-    });
-  } catch (e) {}
+  const clear = () => document.querySelectorAll(".line").forEach(x => x.classList.remove("now"));
+  const next = i => {
+    clear();
+    if (i >= lines.length) return;
+    const el = document.getElementById("line" + i);
+    if (!el) return;
+    el.classList.add("now"); el.scrollIntoView({ block: "center", behavior: "smooth" });
+    voiceSay(plain(lines[i][0]), () => { const t = playToken; setTimeout(() => { if (t === playToken && el.isConnected) next(i + 1); }, 450); });
+  };
+  next(0);
 }
 /* Lire une phrase au micro et montrer les mots reconnus */
 function readLine(text, btn, out, done) {
@@ -582,9 +606,24 @@ function renderInstall() {
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
+/* Garde tous les fichiers audio sur le téléphone, petit à petit, pour l'écoute sans internet. */
+async function cacheAudio() {
+  try {
+    if (!("caches" in window) || typeof AUDIO === "undefined" || !navigator.onLine) return;
+    const cache = await caches.open("epap-audio-v1");
+    const urls = [...new Set(Object.values(AUDIO))].map(f => "audio/" + f + ".mp3");
+    const have = new Set((await cache.keys()).map(r => new URL(r.url).pathname.split("/").pop()));
+    const todo = urls.filter(u => !have.has(u.split("/").pop()));
+    for (let i = 0; i < todo.length; i += 4) {
+      if (!navigator.onLine) return;
+      await Promise.all(todo.slice(i, i + 4).map(u => fetch(u).then(r => r.ok ? cache.put(u, r) : null).catch(() => null)));
+    }
+  } catch (e) {}
+}
+window.addEventListener("load", () => setTimeout(cacheAudio, 3000));
 
 /* ---------- Démarrage ---------- */
 document.getElementById("brand").onclick = () => P.name ? home() : welcome();
-if (canSpeak()) { try { speechSynthesis.getVoices(); } catch (e) {} }
+if (hasTTS()) { try { speechSynthesis.getVoices(); } catch (e) {} }
 updateHeader();
 P.name ? home() : welcome();

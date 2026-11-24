@@ -11,6 +11,7 @@ Chaque unité commence par une courte histoire (Amina, sa famille et son collèg
 - `stories.js` : les histoires, les questions, les phrases à trous et les questions pour le club
 - `art.js` : les illustrations dessinées
 - `app.js` : le fonctionnement (jeux, micro, points, installation)
+- `audio/` et `audio.js` : les voix enregistrées (voix de synthèse Kokoro : une narratrice et une voix par personnage). Si une phrase n'a pas de fichier audio, l'application utilise la voix du téléphone. Après l'ajout ou la modification d'une phrase, il faut produire son audio.
 - `sw.js` et `manifest.webmanifest` : l'installation sur le téléphone et le fonctionnement hors ligne (changer `VERSION` dans `sw.js` à chaque mise à jour)
 - `icons/` : les icônes de l'application
 
