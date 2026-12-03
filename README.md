@@ -2,6 +2,8 @@
 
 Jeux d'anglais pour débutants et intermédiaires francophones, proposés par l'Anndaal English Club.
 
+L'application s'ouvre sur une page d'accueil ; le bouton « Accueil », en haut, permet d'y revenir à tout moment. En haut aussi, chacun choisit la vitesse de la voix : lente, normale ou rapide (le choix est gardé sur l'appareil).
+
 Chaque unité commence par une courte histoire (Amina, sa famille et son collègue Kofi) à écouter et à lire à voix haute, suivie d'une petite leçon et de 8 jeux tirés de l'histoire, dont 2 à l'oral.
 
 ## Fichiers

@@ -2,7 +2,7 @@
    Changer VERSION à chaque mise à jour pour que les joueurs reçoivent la nouvelle version.
    Les fichiers audio sont gardés à part (AUDIO_CACHE) : ils ne sont pas retéléchargés à chaque mise à jour.
    Si un fichier audio est modifié, changer aussi AUDIO_CACHE (et le même nom dans app.js). */
-const VERSION = "epap-v5";
+const VERSION = "epap-v6";
 const AUDIO_CACHE = "epap-audio-v1";
 const FILES = ["./", "index.html", "style.css", "data.js", "stories.js", "art.js", "audio.js", "app.js",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];

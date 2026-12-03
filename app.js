@@ -14,7 +14,7 @@ const MAX_UNIT = GAMES.length * 3;
 const KEY = "english-pas-a-pas-v2";
 
 /* ---------- Sauvegarde sur l'appareil ---------- */
-let P = { name: "", level: "debutant", xp: 0, stars: {} };
+let P = { name: "", level: "debutant", xp: 0, stars: {}, speed: "normal" };
 try {
   const s = localStorage.getItem(KEY);
   if (s) P = Object.assign(P, JSON.parse(s));
@@ -41,6 +41,19 @@ const canSpeak = () => typeof AUDIO !== "undefined" || hasTTS();
 const audioKey = s => String(s).replace(/[“”"]/g, "").replace(/\s+/g, " ").trim();
 const audioSrc = s => typeof AUDIO !== "undefined" && AUDIO[audioKey(s)] ? "audio/" + AUDIO[audioKey(s)] + ".mp3" : null;
 const player = new Audio();
+/* Vitesse de la voix, choisie par le joueur (en haut de l'écran). */
+const SPEEDS = { lent: { label: "Lente", ic: "🐢", rate: .75 }, normal: { label: "Normale", ic: "🔊", rate: 1 }, rapide: { label: "Rapide", ic: "🐇", rate: 1.25 } };
+const speedRate = () => (SPEEDS[P.speed] || SPEEDS.normal).rate;
+function renderSpeed() {
+  const z = document.getElementById("speed");
+  if (!z) return;
+  z.innerHTML = '<span class="speed-l">Voix</span>' + Object.entries(SPEEDS).map(([k, v]) =>
+    '<button type="button" data-speed="' + k + '" aria-pressed="' + (k === (P.speed || "normal")) + '" title="Voix ' + v.label.toLowerCase() + '">' + v.ic + ' <span>' + v.label + "</span></button>").join("");
+  z.querySelectorAll("[data-speed]").forEach(b => b.onclick = () => {
+    P.speed = b.dataset.speed; save(); renderSpeed();
+    voiceSay("It is Monday morning in Niamey.");
+  });
+}
 let playToken = 0;
 function stopVoice() {
   playToken++;
@@ -51,7 +64,7 @@ function ttsSay(text, onEnd) {
   try {
     if (!hasTTS()) { onEnd && onEnd(); return false; }
     const u = new SpeechSynthesisUtterance(audioKey(text));
-    u.lang = "en-GB"; u.rate = .8;
+    u.lang = "en-GB"; u.rate = .8 * speedRate();
     const v = speechSynthesis.getVoices().find(v => /^en(-|_)/i.test(v.lang));
     if (v) u.voice = v;
     if (onEnd) u.onend = onEnd;
@@ -68,6 +81,8 @@ function voiceSay(text, onEnd) {
   player.onended = done;
   player.onerror = () => { if (t === playToken) ttsSay(text, done); };
   player.src = src;
+  player.preservesPitch = player.mozPreservesPitch = player.webkitPreservesPitch = true;
+  player.defaultPlaybackRate = player.playbackRate = speedRate();
   const p = player.play();
   if (p && p.catch) p.catch(err => { if (t === playToken && err && err.name !== "AbortError") ttsSay(text, done); });
   return true;
@@ -152,35 +167,55 @@ function updateHeader() {
 }
 function addXP(n) { P.xp += n; save(); updateHeader(); }
 
-/* ---------- Page d'accueil ---------- */
-function welcome() {
-  let chosen = P.level || "debutant";
+/* ---------- Page d'accueil (présentation) ---------- */
+function landing() {
+  stopVoice();
+  const known = !!P.name;
   $app.innerHTML =
-    '<div class="welcome">' +
+    '<div class="welcome landing">' +
       '<div><span class="club"><i></i>Proposé par l\'Anndaal English Club</span>' +
         '<h1>Parlez anglais <em>pas à pas</em>, en jouant.</h1>' +
         '<p class="intro">Chaque unité commence par une courte histoire à écouter et à lire à voix haute. Ensuite, une petite leçon et des jeux pour retenir les mots et oser parler.</p>' +
-        '<form class="form" id="startForm" novalidate>' +
-          '<div><label for="name">Votre prénom</label><input type="text" id="name" maxlength="30" autocomplete="given-name" placeholder="Par exemple : Aïcha" value="' + esc(P.name) + '"></div>' +
-          '<div><label>Votre niveau</label><div class="levels">' +
-            Object.entries(LEVELS).map(([k, v]) => '<button type="button" class="lv" data-lv="' + k + '" aria-pressed="' + (k === chosen) + '"><b>' + v.name + "</b><span>" + v.desc + "</span></button>").join("") +
-          "</div></div>" +
-          '<p class="err" id="err" aria-live="polite"></p>' +
-          '<button class="btn go" type="submit">Commencer à jouer</button>' +
-        "</form></div>" +
+        '<div class="cta">' +
+          (known
+            ? '<button class="btn go" id="startBtn">Continuer, ' + esc(P.name) + ' →</button><button class="btn alt" id="who">Ce n\'est pas moi</button>'
+            : '<button class="btn go" id="startBtn">Commencer →</button>') +
+        "</div></div>" +
       '<div class="welcome-art">' + ART.hero() + "</div>" +
     "</div>" +
-    '<div id="installZone"></div><div class="features">' +
+    '<div class="features">' +
       '<div class="feature"><span class="ic">📚</span><h3>' + UNITS.length + ' unités illustrées</h3><span class="muted">Salutations, marché, bureau, téléphone, banque, voyage, santé…</span></div>' +
       '<div class="feature"><span class="ic">📖</span><h3>Une histoire par unité</h3><span class="muted">Suivez Amina, sa famille et son collègue Kofi. Écoutez, puis lisez à voix haute.</span></div>' +
       '<div class="feature"><span class="ic">🎙️</span><h3>8 jeux, dont 2 à l\'oral</h3><span class="muted">Questions sur l\'histoire, répétition, quiz, paires, écoute, dictée, phrases.</span></div>' +
-      '<div class="feature"><span class="ic">⭐</span><h3>Points et étoiles</h3><span class="muted">10 points par bonne réponse, un niveau tous les 100 points.</span></div>' +
-    "</div>";
+      '<div class="feature"><span class="ic">🐢</span><h3>Voix lente, normale ou rapide</h3><span class="muted">Choisissez la vitesse de la voix en haut de l\'écran, à tout moment.</span></div>' +
+    '</div><div id="installZone"></div>';
+  renderInstall();
+  document.getElementById("startBtn").onclick = () => known ? home() : welcome();
+  if (known) document.getElementById("who").onclick = welcome;
+  toTop();
+}
+
+/* ---------- Prénom et niveau ---------- */
+function welcome() {
+  stopVoice();
+  let chosen = P.level || "debutant";
+  $app.innerHTML =
+    '<button class="back" id="toLanding">← Accueil</button>' +
+    '<div class="profile">' +
+      '<h1>Avant de jouer</h1>' +
+      '<form class="form" id="startForm" novalidate>' +
+        '<div><label for="name">Votre prénom</label><input type="text" id="name" maxlength="30" autocomplete="given-name" placeholder="Par exemple : Aïcha" value="' + esc(P.name) + '"></div>' +
+        '<div><label>Votre niveau</label><div class="levels">' +
+          Object.entries(LEVELS).map(([k, v]) => '<button type="button" class="lv" data-lv="' + k + '" aria-pressed="' + (k === chosen) + '"><b>' + v.name + "</b><span>" + v.desc + "</span></button>").join("") +
+        "</div></div>" +
+        '<p class="err" id="err" aria-live="polite"></p>' +
+        '<button class="btn go" type="submit">Commencer à jouer</button>' +
+      "</form></div>";
+  document.getElementById("toLanding").onclick = landing;
   $app.querySelectorAll("[data-lv]").forEach(b => b.onclick = () => {
     chosen = b.dataset.lv;
     $app.querySelectorAll("[data-lv]").forEach(x => x.setAttribute("aria-pressed", x === b));
   });
-  renderInstall();
   document.getElementById("startForm").onsubmit = e => {
     e.preventDefault();
     const n = document.getElementById("name").value.trim();
@@ -623,7 +658,9 @@ async function cacheAudio() {
 window.addEventListener("load", () => setTimeout(cacheAudio, 3000));
 
 /* ---------- Démarrage ---------- */
-document.getElementById("brand").onclick = () => P.name ? home() : welcome();
+document.getElementById("brand").onclick = landing;
+document.getElementById("homeBtn").onclick = landing;
+renderSpeed();
 if (hasTTS()) { try { speechSynthesis.getVoices(); } catch (e) {} }
 updateHeader();
-P.name ? home() : welcome();
+landing();
