@@ -39,7 +39,11 @@ const toTop = () => window.scrollTo(0, 0);
 const hasTTS = () => "speechSynthesis" in window;
 const canSpeak = () => typeof AUDIO !== "undefined" || hasTTS();
 const audioKey = s => String(s).replace(/[“”"]/g, "").replace(/\s+/g, " ").trim();
-const audioSrc = s => typeof AUDIO !== "undefined" && AUDIO[audioKey(s)] ? "audio/" + AUDIO[audioKey(s)] + ".mp3" : null;
+/* Une phrase peut avoir un seul fichier, ou plusieurs morceaux (narratrice puis personnage) lus à la suite. */
+const audioSrc = s => {
+  const v = typeof AUDIO !== "undefined" && AUDIO[audioKey(s)];
+  return v ? [].concat(v).map(f => "audio/" + f + ".mp3") : null;
+};
 const player = new Audio();
 /* Vitesse de la voix, choisie par le joueur (en haut de l'écran). */
 const SPEEDS = { lent: { label: "Lente", ic: "🐢", rate: .75 }, normal: { label: "Normale", ic: "🔊", rate: 1 }, rapide: { label: "Rapide", ic: "🐇", rate: 1.25 } };
@@ -75,16 +79,23 @@ function ttsSay(text, onEnd) {
 /* Lit un texte ; onEnd est appelé à la fin (utile pour enchaîner les phrases). */
 function voiceSay(text, onEnd) {
   stopVoice();
-  const t = playToken, src = audioSrc(text);
+  const t = playToken, srcs = audioSrc(text);
   const done = () => { if (t === playToken && onEnd) onEnd(); };
-  if (!src) return ttsSay(text, done);
-  player.onended = done;
-  player.onerror = () => { if (t === playToken) ttsSay(text, done); };
-  player.src = src;
-  player.preservesPitch = player.mozPreservesPitch = player.webkitPreservesPitch = true;
-  player.defaultPlaybackRate = player.playbackRate = speedRate();
-  const p = player.play();
-  if (p && p.catch) p.catch(err => { if (t === playToken && err && err.name !== "AbortError") ttsSay(text, done); });
+  if (!srcs) return ttsSay(text, done);
+  const fallback = () => { if (t === playToken) ttsSay(text, done); };
+  let k = 0;
+  const next = () => {
+    if (t !== playToken) return;
+    if (k >= srcs.length) return done();
+    player.onended = next;
+    player.onerror = k === 0 ? fallback : next;
+    player.src = srcs[k++];
+    player.preservesPitch = player.mozPreservesPitch = player.webkitPreservesPitch = true;
+    player.defaultPlaybackRate = player.playbackRate = speedRate();
+    const p = player.play();
+    if (p && p.catch) p.catch(err => { if (t === playToken && err && err.name !== "AbortError") fallback(); });
+  };
+  next();
   return true;
 }
 function speak(text) { return voiceSay(text); }
@@ -646,7 +657,7 @@ async function cacheAudio() {
   try {
     if (!("caches" in window) || typeof AUDIO === "undefined" || !navigator.onLine) return;
     const cache = await caches.open("epap-audio-v1");
-    const urls = [...new Set(Object.values(AUDIO))].map(f => "audio/" + f + ".mp3");
+    const urls = [...new Set(Object.values(AUDIO).flat())].map(f => "audio/" + f + ".mp3");
     const have = new Set((await cache.keys()).map(r => new URL(r.url).pathname.split("/").pop()));
     const todo = urls.filter(u => !have.has(u.split("/").pop()));
     for (let i = 0; i < todo.length; i += 4) {
